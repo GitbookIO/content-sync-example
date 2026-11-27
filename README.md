@@ -4,8 +4,8 @@ Publishes a registry of records as GitBook pages, one page per record, and keeps
 
 This is the companion code for two GitBook guides:
 
-* Generate reference pages from structured data with the GitBook API
-* Run a GitBook API sync from CI
+* [Generate reference pages from structured data with the GitBook API](https://gitbook.com/docs/guides/docs-workflow-optimization/generate-reference-pages-from-structured-data)
+* [Run a GitBook API sync from CI](https://gitbook.com/docs/guides/docs-workflow-optimization/run-a-gitbook-api-sync-from-ci)
 
 ## Run it
 
