@@ -1,0 +1,24 @@
+name: Sync error reference
+on:
+  push:
+    branches: [main]
+    paths: [errors.yaml]
+  workflow_dispatch:
+
+concurrency:
+  group: gitbook-error-reference
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python sync.py
+        env:
+          GITBOOK_API_TOKEN: ${{ secrets.GITBOOK_API_TOKEN }}
+          GITBOOK_SPACE_ID: ${{ vars.GITBOOK_SPACE_ID }}

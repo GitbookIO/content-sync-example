@@ -1,0 +1,519 @@
+# Error code registry for the Nebula API (fictional).
+# One record per error code. sync.py publishes one GitBook page per record.
+
+categories:
+  authentication: Authentication
+  validation: Validation
+  recipients: Recipients
+  templates: Templates
+  rate_limits: Rate limits
+  idempotency: Idempotency
+  billing: Billing
+  webhooks: Webhooks
+  server: Server
+
+errors:
+  # --- authentication ---
+  - code: missing_api_key
+    status: 401
+    title: No API key was sent
+    category: authentication
+    description: The request has no `Authorization` header, or the header is empty.
+    resolution: 'Send your key as `Authorization: Bearer <key>` on every request.'
+    related: [invalid_api_key, malformed_authorization_header]
+
+  - code: malformed_authorization_header
+    status: 401
+    title: The Authorization header is not in the expected format
+    category: authentication
+    description: The `Authorization` header is present but does not use the `Bearer` scheme.
+    resolution: 'Use the form `Authorization: Bearer <key>`, with one space after `Bearer`.'
+    related: [missing_api_key]
+
+  - code: invalid_api_key
+    status: 401
+    title: The API key is not valid
+    category: authentication
+    description: The key does not match any key in your account. It may have a typo or belong to another account.
+    resolution: Copy the key again from the dashboard. Check that your secret store has no extra whitespace.
+    related: [missing_api_key, revoked_api_key, expired_api_key]
+
+  - code: revoked_api_key
+    status: 401
+    title: The API key was revoked
+    category: authentication
+    description: The key existed but was revoked in the dashboard or by automatic leak detection.
+    resolution: Create a new key and deploy it. Revoked keys cannot be restored.
+    related: [invalid_api_key, expired_api_key]
+
+  - code: expired_api_key
+    status: 401
+    title: The API key has expired
+    category: authentication
+    description: The key was created with an expiry date that has passed.
+    resolution: Create a new key. Set a reminder to rotate keys before they expire.
+    related: [revoked_api_key]
+
+  - code: test_key_in_live_mode
+    status: 403
+    title: A test key was used for a live-only operation
+    category: authentication
+    description: The operation is only available with an `nb_live_` key, such as verifying a sending domain.
+    resolution: Use a live key for this request, or use the sandbox equivalent of the operation.
+    related: [live_key_in_test_mode]
+
+  - code: live_key_in_test_mode
+    status: 403
+    title: A live key was used for a sandbox-only operation
+    category: authentication
+    description: Magic sandbox recipients only work with `nb_test_` keys.
+    resolution: Use a test key, or send to a real recipient.
+    related: [test_key_in_live_mode]
+
+  - code: insufficient_scope
+    status: 403
+    title: The API key does not have the required scope
+    category: authentication
+    description: The key is valid but lacks the scope this endpoint needs, for example `messages:send`.
+    resolution: Create a key with the required scope. The `required_scope` field in the error names it.
+    related: [invalid_api_key]
+
+  # --- validation ---
+  - code: invalid_json
+    status: 400
+    title: The request body is not valid JSON
+    category: validation
+    description: The body could not be parsed. This is often a trailing comma or an unescaped quote.
+    resolution: 'Validate the body with a JSON parser before sending. Set `Content-Type: application/json`.'
+    related: [unsupported_content_type]
+
+  - code: unsupported_content_type
+    status: 415
+    title: The Content-Type is not supported
+    category: validation
+    description: Nebula accepts only `application/json` request bodies.
+    resolution: 'Send the body as JSON with `Content-Type: application/json`.'
+    related: [invalid_json]
+
+  - code: missing_required_field
+    status: 422
+    title: A required field is missing
+    category: validation
+    description: The request is missing a field the endpoint requires. The `param` field names it.
+    resolution: Add the field named in `param`. See the request body table for the endpoint.
+    related: [invalid_field_value, unknown_field]
+
+  - code: invalid_field_value
+    status: 422
+    title: A field has a value that is not allowed
+    category: validation
+    description: The field is present but has the wrong type or a value outside the allowed set.
+    resolution: Check the allowed values for the field named in `param`.
+    related: [missing_required_field, invalid_channel]
+
+  - code: unknown_field
+    status: 422
+    title: The request contains a field Nebula does not recognize
+    category: validation
+    description: Nebula rejects unknown fields to catch typos such as `templte`.
+    resolution: Remove the field or fix its name.
+    related: [missing_required_field]
+
+  - code: invalid_channel
+    status: 422
+    title: The channel is not supported
+    category: validation
+    description: The `channel` field must be `email`, `sms` or `push`.
+    resolution: Use one of the supported channels.
+    related: [invalid_field_value, channel_not_enabled]
+
+  - code: channel_not_enabled
+    status: 403
+    title: The channel is not enabled for your account
+    category: validation
+    description: The channel is supported but not turned on for this account. SMS and push need setup first.
+    resolution: Enable the channel in **Settings → Channels**.
+    related: [invalid_channel]
+
+  - code: send_at_in_past
+    status: 422
+    title: The scheduled time is in the past
+    category: validation
+    description: The `send_at` time is earlier than the current time.
+    resolution: Omit `send_at` to send now, or use a future time in ISO 8601 format with a time zone.
+    related: [send_at_too_far]
+
+  - code: send_at_too_far
+    status: 422
+    title: The scheduled time is too far ahead
+    category: validation
+    description: Messages can be scheduled up to 30 days ahead.
+    resolution: Pick a time within 30 days, or schedule the send from your own system.
+    related: [send_at_in_past]
+
+  - code: payload_too_large
+    status: 413
+    title: The request body is too large
+    category: validation
+    description: Request bodies are limited to 256 KB, including template data.
+    resolution: Remove unused template data. Host large content and link to it instead.
+    related: [template_data_too_large]
+
+  - code: invalid_cursor
+    status: 400
+    title: The pagination cursor is not valid
+    category: validation
+    description: The `after` cursor was not returned by Nebula, or it is more than one hour old.
+    resolution: Restart the listing without a cursor and page through again.
+    related: [invalid_limit]
+
+  - code: invalid_limit
+    status: 400
+    title: The page size is out of range
+    category: validation
+    description: The `limit` parameter must be between 1 and 100.
+    resolution: Use a value from 1 to 100.
+    related: [invalid_cursor]
+
+  - code: resource_not_found
+    status: 404
+    title: The requested object does not exist
+    category: validation
+    description: No object with this ID exists in your account. IDs from the sandbox do not exist in live mode.
+    resolution: Check the ID and the key's mode (test or live).
+    related: [message_not_found, template_not_found]
+
+  - code: message_not_found
+    status: 404
+    title: The message does not exist
+    category: validation
+    description: No message with this ID exists, or it is older than the 90-day retention period.
+    resolution: Check the ID. Store delivery status from webhooks if you need it for longer than 90 days.
+    related: [resource_not_found]
+
+  # --- recipients ---
+  - code: invalid_recipient
+    status: 422
+    title: The recipient is not valid for the channel
+    category: recipients
+    description: 'The `to` value does not match the channel, such as a phone number sent with `channel: email`.'
+    resolution: Use an email address for `email`, an E.164 number for `sms` and a device token for `push`.
+    related: [invalid_email_address, invalid_phone_number, invalid_device_token]
+
+  - code: invalid_email_address
+    status: 422
+    title: The email address is not valid
+    category: recipients
+    description: The address failed syntax checks or its domain has no mail server.
+    resolution: Check the address for typos. Ask the user to confirm it.
+    related: [invalid_recipient, recipient_suppressed]
+
+  - code: invalid_phone_number
+    status: 422
+    title: The phone number is not valid
+    category: recipients
+    description: The number is not in E.164 format or is not a mobile number.
+    resolution: Send numbers as `+` followed by country code and number, with no spaces.
+    related: [invalid_recipient, unsupported_country]
+
+  - code: invalid_device_token
+    status: 422
+    title: The push device token is not valid
+    category: recipients
+    description: The token was not issued by the push provider for your app.
+    resolution: Register the device again and send the new token.
+    related: [push_token_expired, invalid_recipient]
+
+  - code: push_token_expired
+    status: 410
+    title: The push device token has expired
+    category: recipients
+    description: The push provider reports that the token is no longer valid, usually because the app was uninstalled.
+    resolution: Remove the token from your records. Do not retry.
+    related: [invalid_device_token]
+
+  - code: recipient_suppressed
+    status: 422
+    title: The recipient is on the suppression list
+    category: recipients
+    description: The recipient bounced or unsubscribed earlier, so Nebula will not message them.
+    resolution: Remove the recipient from the suppression list only if they ask to receive messages again.
+    related: [recipient_unsubscribed, invalid_email_address]
+
+  - code: recipient_unsubscribed
+    status: 422
+    title: The recipient unsubscribed from this message type
+    category: recipients
+    description: The recipient opted out of the template's message category.
+    resolution: Send only transactional messages to this recipient, or ask them to opt in again.
+    related: [recipient_suppressed]
+
+  - code: unsupported_country
+    status: 422
+    title: SMS is not available in the recipient's country
+    category: recipients
+    description: Nebula cannot deliver SMS to numbers in this country.
+    resolution: Use email or push for these recipients.
+    related: [invalid_phone_number]
+
+  - code: too_many_recipients
+    status: 422
+    title: The request has too many recipients
+    category: recipients
+    description: A batch send accepts up to 500 recipients.
+    resolution: Split the recipients into batches of 500 or fewer.
+    related: [payload_too_large]
+
+  # --- templates ---
+  - code: template_not_found
+    status: 404
+    title: The template does not exist
+    category: templates
+    description: No template with this ID exists for the key's mode.
+    resolution: Check the template ID. Templates created in test mode do not exist in live mode.
+    related: [resource_not_found, template_not_published]
+
+  - code: template_not_published
+    status: 422
+    title: The template has no published version
+    category: templates
+    description: The template exists but only has a draft.
+    resolution: Publish the template in the dashboard, then send again.
+    related: [template_not_found]
+
+  - code: template_channel_mismatch
+    status: 422
+    title: The template does not support this channel
+    category: templates
+    description: The template has no version for the requested channel, such as an email-only template sent as SMS.
+    resolution: Add a version of the template for the channel, or change `channel`.
+    related: [invalid_channel]
+
+  - code: missing_template_variable
+    status: 422
+    title: A template variable has no value
+    category: templates
+    description: The template uses a variable that is not in `data`. The `param` field names it.
+    resolution: Add the variable to `data`, or give it a default value in the template.
+    related: [template_render_failed]
+
+  - code: template_render_failed
+    status: 422
+    title: The template could not be rendered
+    category: templates
+    description: Rendering failed because of a syntax error in the template or a value of the wrong type.
+    resolution: Preview the template with the same `data` in the dashboard to see the error.
+    related: [missing_template_variable]
+
+  - code: template_data_too_large
+    status: 413
+    title: The template data is too large
+    category: templates
+    description: The `data` object is limited to 64 KB.
+    resolution: Send only the values the template uses.
+    related: [payload_too_large]
+
+  - code: template_locked
+    status: 409
+    title: The template is locked for editing
+    category: templates
+    description: Another user or API client is publishing the template.
+    resolution: Wait a few seconds and try again.
+    related: [template_not_published]
+
+  # --- rate_limits ---
+  - code: rate_limited
+    status: 429
+    title: Too many requests
+    category: rate_limits
+    description: The key sent more requests per second than its limit allows. Limits apply per key, not per account.
+    resolution: Wait for the number of seconds in `Retry-After`, then retry. Spread requests over time.
+    related: [daily_quota_exceeded, concurrent_request_limit]
+
+  - code: daily_quota_exceeded
+    status: 429
+    title: The daily message quota is used up
+    category: rate_limits
+    description: The account sent its maximum number of messages for the day.
+    resolution: Wait until midnight UTC, or upgrade your plan.
+    related: [rate_limited, plan_limit_reached]
+
+  - code: concurrent_request_limit
+    status: 429
+    title: Too many requests in progress
+    category: rate_limits
+    description: The key has more than 25 requests open at once.
+    resolution: Limit concurrency in your client.
+    related: [rate_limited]
+
+  - code: recipient_rate_limited
+    status: 429
+    title: Too many messages to one recipient
+    category: rate_limits
+    description: Nebula limits one recipient to 10 messages per minute to stop message loops.
+    resolution: Check for a loop in your code. Combine messages where you can.
+    related: [rate_limited]
+
+  - code: batch_limit_exceeded
+    status: 429
+    title: Too many batch sends in progress
+    category: rate_limits
+    description: An account can run up to 5 batch sends at once.
+    resolution: Wait for a batch to finish before starting another.
+    related: [too_many_recipients]
+
+  # --- idempotency ---
+  - code: idempotency_key_reused
+    status: 422
+    title: The idempotency key was used with a different request
+    category: idempotency
+    description: A request with this key was made in the last 24 hours with a different body.
+    resolution: Use a new key for a new message. Reuse a key only to retry the exact same request.
+    related: [idempotency_key_in_use, idempotency_key_too_long]
+
+  - code: idempotency_key_in_use
+    status: 409
+    title: A request with this idempotency key is still running
+    category: idempotency
+    description: The first request with this key has not finished yet.
+    resolution: Wait one second and retry with the same key.
+    related: [idempotency_key_reused]
+
+  - code: idempotency_key_too_long
+    status: 400
+    title: The idempotency key is too long
+    category: idempotency
+    description: Idempotency keys are limited to 255 characters.
+    resolution: Use a shorter key, such as an order ID with a suffix.
+    related: [idempotency_key_reused]
+
+  - code: idempotency_not_supported
+    status: 400
+    title: The endpoint does not accept idempotency keys
+    category: idempotency
+    description: Only `POST` endpoints accept `idempotency_key`. `GET` and `DELETE` are already safe to retry.
+    resolution: Remove `idempotency_key` from the request.
+    related: [idempotency_key_reused]
+
+  # --- billing ---
+  - code: payment_required
+    status: 402
+    title: The account has an unpaid invoice
+    category: billing
+    description: Sending is paused until the overdue invoice is paid.
+    resolution: Pay the invoice in **Settings → Billing**. Sending resumes within a minute.
+    related: [plan_limit_reached, card_declined]
+
+  - code: card_declined
+    status: 402
+    title: The payment card was declined
+    category: billing
+    description: The card on file was declined when the invoice was charged.
+    resolution: Update the card in **Settings → Billing**.
+    related: [payment_required]
+
+  - code: plan_limit_reached
+    status: 402
+    title: The plan's monthly message limit is reached
+    category: billing
+    description: The account sent all messages included in its plan this month and overages are off.
+    resolution: Turn on overages or upgrade the plan.
+    related: [daily_quota_exceeded, payment_required]
+
+  - code: feature_not_in_plan
+    status: 403
+    title: The feature is not included in your plan
+    category: billing
+    description: The endpoint or option is only available on a higher plan, such as dedicated IP addresses.
+    resolution: Upgrade the plan, or remove the option from the request.
+    related: [plan_limit_reached]
+
+  - code: account_suspended
+    status: 403
+    title: The account is suspended
+    category: billing
+    description: The account was suspended for a terms of service or abuse review.
+    resolution: Contact support with the `request_id` from the error.
+    related: [payment_required]
+
+  # --- webhooks ---
+  - code: webhook_url_invalid
+    status: 422
+    title: The webhook URL is not valid
+    category: webhooks
+    description: Webhook URLs must use HTTPS and a public host name.
+    resolution: Use an HTTPS URL. For local testing, use a tunnel with a public HTTPS address.
+    related: [webhook_url_unreachable]
+
+  - code: webhook_url_unreachable
+    status: 422
+    title: Nebula could not reach the webhook URL
+    category: webhooks
+    description: The test request to the URL failed or did not return a 2xx status within 10 seconds.
+    resolution: Check that the endpoint is deployed and returns `200` to a `POST` with an empty JSON body.
+    related: [webhook_url_invalid, webhook_endpoint_disabled]
+
+  - code: webhook_endpoint_disabled
+    status: 409
+    title: The webhook endpoint is disabled
+    category: webhooks
+    description: Nebula disabled the endpoint after 24 hours of failed deliveries.
+    resolution: Fix the endpoint, then turn it back on in the dashboard. Missed events can be replayed.
+    related: [webhook_url_unreachable]
+
+  - code: webhook_limit_reached
+    status: 422
+    title: The account has the maximum number of webhook endpoints
+    category: webhooks
+    description: An account can have up to 10 webhook endpoints.
+    resolution: Delete an unused endpoint, or send several event types to one endpoint.
+    related: [webhook_url_invalid]
+
+  # --- server ---
+  - code: internal_error
+    status: 500
+    title: Nebula had an internal error
+    category: server
+    description: Something failed on Nebula's side. The request may or may not have been processed.
+    resolution: Retry with the same idempotency key and exponential backoff.
+    related: [service_unavailable, idempotency_key_reused]
+
+  - code: service_unavailable
+    status: 503
+    title: Nebula is temporarily unavailable
+    category: server
+    description: Nebula is under maintenance or overloaded.
+    resolution: Retry with exponential backoff. Check the status page for incidents.
+    related: [internal_error, upstream_timeout]
+
+  - code: upstream_timeout
+    status: 504
+    title: A delivery provider did not respond in time
+    category: server
+    description: Nebula accepted the request but the email, SMS or push provider timed out.
+    resolution: Retry with the same idempotency key. Nebula will not send twice.
+    related: [provider_error, service_unavailable]
+
+  - code: provider_error
+    status: 502
+    title: A delivery provider returned an error
+    category: server
+    description: The downstream provider rejected the message for a reason Nebula could not map to a specific code.
+    resolution: Retry once. If it fails again, contact support with the `request_id`.
+    related: [upstream_timeout]
+
+  - code: region_unavailable
+    status: 503
+    title: The data region is unavailable
+    category: server
+    description: The region that stores your account's data is not reachable.
+    resolution: Retry with backoff. Requests are not routed to other regions.
+    related: [service_unavailable]
+
+  - code: maintenance_mode
+    status: 503
+    title: The API is in scheduled maintenance
+    category: server
+    description: Write requests are paused during scheduled maintenance. Read requests still work.
+    resolution: Retry after the time in `Retry-After`. Maintenance is announced 7 days ahead.
+    related: [service_unavailable]
